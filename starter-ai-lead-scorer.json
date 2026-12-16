@@ -1,0 +1,106 @@
+{
+  "name": "Free Starter - AI Lead Scorer (Webhook -> AI -> JSON)",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "lead-starter",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "f1000001-0001-4000-8000-000000000001",
+      "name": "Webhook - Lead Form",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [240, 300],
+      "webhookId": "lead-starter-webhook"
+    },
+    {
+      "parameters": {
+        "jsCode": "const body = $input.first().json.body || $input.first().json;\nconst name = (body.name || 'There').toString().trim();\nconst email = (body.email || '').toString().trim();\nconst message = (body.message || '').toString().trim();\n\nif (!email || !message) {\n  throw new Error('Missing required fields: email and message.');\n}\n\nreturn [{ json: { name, email, message } }];"
+      },
+      "id": "f1000001-0001-4000-8000-000000000002",
+      "name": "Normalize Input",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [460, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.openai.com/v1/chat/completions",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "openAiApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ model: 'gpt-4o-mini', response_format: { type: 'json_object' }, temperature: 0.3, messages: [{ role: 'system', content: \"Score this inbound lead and return ONLY valid JSON with keys: score (1-10), tier ('HIGH' | 'MEDIUM' | 'LOW' | 'SPAM'), summary (1 sentence).\" }, { role: 'user', content: `Name: ${$json.name}\\nEmail: ${$json.email}\\nMessage: ${$json.message}` }] }) }}",
+        "options": {
+          "timeout": 60000
+        }
+      },
+      "id": "f1000001-0001-4000-8000-000000000003",
+      "name": "AI - Score Lead",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [680, 300],
+      "credentials": {
+        "openAiApi": {
+          "id": "REPLACE_WITH_YOUR_OPENAI_CREDENTIAL_ID",
+          "name": "OpenAI API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json.choices?.[0]?.message?.content || '{\"score\":5,\"tier\":\"MEDIUM\",\"summary\":\"Fallback\"}' }}",
+        "options": {}
+      },
+      "id": "f1000001-0001-4000-8000-000000000004",
+      "name": "Respond to Webhook",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [900, 300]
+    }
+  ],
+  "connections": {
+    "Webhook - Lead Form": {
+      "main": [
+        [
+          {
+            "node": "Normalize Input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize Input": {
+      "main": [
+        [
+          {
+            "node": "AI - Score Lead",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI - Score Lead": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "1.0.0"
+}
